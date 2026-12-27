@@ -1,0 +1,47 @@
+db = db.getSiblingDB("pharmacie");
+print("===== Q1 (CRUD) =====");
+printjson(db.medicaments.insertOne({code:"M025",nom:"Spasfon",dci:"phloroglucinol",categorie:"gastro",prix:28,seuil:20,ordonnance:false,formes:["comprimé"]}));
+print("===== Q2 (CRUD) =====");
+printjson(db.lots.insertMany([{numero:"L2001",codeMed:"M025",fournisseur:"F1",quantite:60,peremption:ISODate("2028-01-31")},{numero:"L2002",codeMed:"M001",fournisseur:"F2",quantite:100,peremption:ISODate("2027-12-31")}]));
+print("===== Q3 (CRUD) =====");
+printjson(db.lots.updateOne({numero:"L2002",quantite:{$gte:3}},{$inc:{quantite:-3}}));
+print("===== Q4 (CRUD) =====");
+printjson(db.lots.deleteOne({numero:"L2001"}));
+print("===== Q5 (Recherche) =====");
+printjson(db.medicaments.find({$and:[{categorie:{$in:["cardiologie","diabète"]}},{prix:{$gte:40}}]},{_id:0,nom:1,categorie:1,prix:1}).sort({prix:-1}).limit(5).toArray());
+print("===== Q6 (Recherche) =====");
+printjson(db.lots.find({peremption:{$lte:ISODate("2027-03-27")},quantite:{$gt:0}},{_id:0,numero:1,codeMed:1,peremption:1}).sort({peremption:1}).limit(5).toArray());
+print("===== Q7 (Recherche) =====");
+printjson(db.medicaments.find({ordonnance:false,prix:{$lt:60}},{_id:0,nom:1,prix:1}).sort({prix:1}).toArray());
+print("===== Q8 (Recherche) =====");
+printjson(db.journal.find({$or:[{action:"echec_connexion"},{ip:"192.168.1.14"}]},{_id:0,login:1,action:1,ip:1}).limit(5).toArray());
+print("===== Q9 (Imbriqués) =====");
+printjson(db.ordonnances.find({prescriptions:{$elemMatch:{codeMed:"M004",jours:{$gte:5}}}},{_id:0,numero:1,"patient.nom":1}).limit(5).toArray());
+print("===== Q10 (Imbriqués) =====");
+printjson(db.ordonnances.updateOne({numero:"O100","prescriptions.codeMed":"M004"},{$set:{"prescriptions.$.posologie":"1/2 x 1/j"}}));
+print("===== Q11 (Imbriqués) =====");
+printjson(db.ordonnances.updateOne({numero:"O101"},{$push:{prescriptions:{codeMed:"M005",posologie:"1 x 3/j",jours:6}}}));
+print("===== Q12 (Relations) =====");
+printjson(db.lots.aggregate([{$lookup:{from:"fournisseurs",localField:"fournisseur",foreignField:"_id",as:"f"}},{$unwind:"$f"},{$project:{_id:0,numero:1,"f.nom":1,"f.delaiJours":1}},{$limit:4}]).toArray());
+print("===== Q13 (Relations) =====");
+printjson(db.lots.aggregate([{$lookup:{from:"medicaments",localField:"codeMed",foreignField:"code",as:"m"}},{$unwind:"$m"},{$project:{_id:0,numero:1,"m.nom":1,quantite:1}},{$limit:4}]).toArray());
+print("===== Q14 (Agrégation) =====");
+printjson(db.ventes.aggregate([{$unwind:"$lignes"},{$group:{_id:"$lignes.codeMed",qte:{$sum:"$lignes.quantite"}}},{$sort:{qte:-1,_id:1}},{$limit:5}]).toArray());
+print("===== Q15 (Agrégation) =====");
+printjson(db.ventes.aggregate([{$match:{date:{$gte:ISODate("2026-12-01")}}},{$group:{_id:"$vendeur",ca:{$sum:"$total"},ventes:{$sum:1}}},{$sort:{ca:-1}},{$project:{_id:0,vendeur:"$_id",ca:1,ventes:1}}]).toArray());
+print("===== Q16 (IA) =====");
+printjson(db.ventes.aggregate([{$match:{date:{$gte:ISODate("2026-11-27")}}},{$unwind:"$lignes"},{$group:{_id:"$lignes.codeMed",vendu:{$sum:"$lignes.quantite"}}},{$lookup:{from:"lots",localField:"_id",foreignField:"codeMed",pipeline:[{$match:{peremption:{$gt:ISODate("2026-12-27")}}}],as:"l"}},{$project:{stock:{$sum:"$l.quantite"},joursRestants:{$round:[{$divide:[{$sum:"$l.quantite"},{$divide:["$vendu",30]}]},0]}}},{$sort:{joursRestants:1,_id:1}},{$limit:5}]).toArray());
+print("===== Q17 (Agrégation) =====");
+printjson(db.lots.aggregate([{$lookup:{from:"medicaments",localField:"codeMed",foreignField:"code",as:"m"}},{$unwind:"$m"},{$group:{_id:"$m.categorie",valeur:{$sum:{$multiply:["$quantite","$m.prix"]}}}},{$sort:{valeur:-1}},{$limit:5}]).toArray());
+print("===== Q18 (Performance) =====");
+{
+const av=db.ventes.find({vendeur:"user3"}).explain("executionStats");
+db.ventes.createIndex({vendeur:1,date:-1});
+const ap=db.ventes.find({vendeur:"user3"}).explain("executionStats");
+
+printjson({avant:{docsExamines:av.executionStats.totalDocsExamined,retournes:av.executionStats.nReturned},apres:{docsExamines:ap.executionStats.totalDocsExamined,retournes:ap.executionStats.nReturned}});
+}
+print("===== Q19 (Sécurité) =====");
+printjson(db.utilisateurs.aggregate([{$match:{actif:true}},{$group:{_id:"$role",comptes:{$sum:1}}},{$sort:{_id:1}}]).toArray());
+print("===== Q20 (Sécurité) =====");
+printjson(db.journal.find({login:"user1"},{_id:0,action:1,date:1,ip:1}).sort({date:-1}).limit(4).toArray());
